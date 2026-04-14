@@ -1,35 +1,49 @@
-// 🔴 1. FORZAMOS la carga del .env aquí mismo antes de hacer cualquier otra cosa
+// 🔴 1. Carga de variables de entorno
 require('dotenv').config();
 const nodemailer = require('nodemailer');
 
-console.log("=== CREDENCIALES NODEMAILER ===");
-console.log("Usuario:", process.env.GMAIL_USER);
-console.log("Password cargado:", process.env.GMAIL_PASSWORD ? "SÍ" : "NO (Revisa tu archivo .env)");
-console.log("===============================");
-
-const transporter = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 587, // 🔴 Cambiamos de 465 a 587
-    secure: false, // 🔴 Debe ser false para el puerto 587
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
-    },
-    // 🔴 ESTA ES LA CLAVE PARA RENDER:
-    connectionTimeout: 10000, // 10 segundos de espera
-    socketTimeout: 10000,
-    dnsTimeout: 10000,
-    tls: {
-        // Obliga a usar IPv4 para evitar el error ENETUNREACH
-        servername: 'smtp.gmail.com'
-    },
-    // Forzamos la familia de direcciones 4 (IPv4)
-    family: 4 
-});
+/**
+ * Servicio de envío de recibos
+ */
 const enviarReciboCompra = async (emailDestino, nombreUsuario, detallesBoleto) => {
+    
+    // 🔴 2. LOGS DE DIAGNÓSTICO (Para ver en la consola de Render)
+    console.log("=== [DEBUG] INTENTO DE ENVÍO DE CORREO ===");
+    console.log("GMAIL_USER:", process.env.GMAIL_USER ? "Cargado ✅" : "VACÍO ❌");
+    console.log("GMAIL_PASSWORD:", process.env.GMAIL_PASSWORD ? "Cargado ✅" : "VACÍO ❌");
+    console.log("Destinatario:", emailDestino);
+    console.log("==========================================");
+
+    // 🔴 3. VALIDACIÓN PREVIA
+    if (!process.env.GMAIL_USER || !process.env.GMAIL_PASSWORD) {
+        throw new Error("Las credenciales de Gmail no están configuradas en las variables de entorno.");
+    }
+
     try {
+        // 🔴 4. TRANSPORTER DENTRO DE LA FUNCIÓN (Para asegurar lectura de variables en Runtime)
+        const transporter = nodemailer.createTransport({
+            host: 'smtp.gmail.com',
+            port: 587,
+            secure: false, // TLS
+            auth: {
+                user: process.env.GMAIL_USER, // Usamos los nombres que tienes en Render
+                pass: process.env.GMAIL_PASSWORD,
+            },
+            // Configuración específica para evitar errores en redes de nube (Render)
+            connectionTimeout: 10000,
+            socketTimeout: 10000,
+            dnsTimeout: 10000,
+            family: 4, // Forzamos IPv4 para evitar ENETUNREACH
+            tls: {
+                servername: 'smtp.gmail.com',
+                rejectUnauthorized: false // Evita bloqueos por certificados locales
+            },
+            debug: true, // Habilita logs detallados de la conexión SMTP
+            logger: true  // Muestra el intercambio de mensajes en la consola
+        });
+
         const htmlContent = `
-            <div style="font-family: sans-serif; max-w: 600px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;">
+            <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;">
                 <div style="background-color: #4f46e5; padding: 20px; text-align: center; color: white;">
                     <h1 style="margin: 0; font-size: 24px;">¡Gracias por tu compra, ${nombreUsuario}!</h1>
                 </div>
@@ -50,6 +64,7 @@ const enviarReciboCompra = async (emailDestino, nombreUsuario, detallesBoleto) =
             </div>
         `;
 
+        // 🔴 5. ENVÍO REAL
         const info = await transporter.sendMail({
             from: `"Taquilla BasketPro" <${process.env.GMAIL_USER}>`,
             to: emailDestino,
@@ -59,6 +74,7 @@ const enviarReciboCompra = async (emailDestino, nombreUsuario, detallesBoleto) =
 
         console.log(`📧 [EMAIL SERVICE] Recibo enviado correctamente a: ${emailDestino}`);
         return info;
+
     } catch (error) {
         console.error("❌ [EMAIL SERVICE ERROR] Falló el envío del correo:", error);
         throw error;
